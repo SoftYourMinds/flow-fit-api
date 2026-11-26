@@ -58,6 +58,7 @@ describe('SubscriptionsService', () => {
         create: jest.fn(),
         createManyAndReturn: jest.fn(),
         update: jest.fn(),
+        deleteMany: jest.fn(),
         delete: jest.fn(),
         count: jest.fn(),
       },
@@ -436,6 +437,25 @@ describe('SubscriptionsService', () => {
       await service.onApplicationBootstrap();
 
       expect(spy).toHaveBeenCalled();
+    });
+  });
+
+  describe('remove', () => {
+    it('should delete subscription and future UPCOMING sessions when deleteUpcomingSessions=true', async () => {
+      prisma.clientSubscription.findUnique.mockResolvedValue(mockSubscription);
+      prisma.workoutSession.findMany.mockResolvedValue([{ id: 301 }, { id: 302 }]);
+      prisma.workoutSession.deleteMany.mockResolvedValue({ count: 2 });
+      prisma.clientSubscription.delete.mockResolvedValue(mockSubscription);
+
+      const res = await service.remove(mockTrainerId, mockSubscription.id, true);
+
+      expect(prisma.workoutSession.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: [301, 302] } },
+      });
+      expect(prisma.clientSubscription.delete).toHaveBeenCalledWith({
+        where: { id: mockSubscription.id },
+      });
+      expect(res.deletedSessionIds).toEqual([301, 302]);
     });
   });
 });

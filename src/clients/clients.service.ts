@@ -8,9 +8,28 @@ export class ClientsService {
 
   // ─── Public Methods ─────────────────────────────────────────────
 
-  async findAll(trainerId: number): Promise<Client[]> {
+  async findAll(
+    trainerId: number,
+    options?: { search?: string; archived?: boolean },
+  ): Promise<Client[]> {
+    const isArchived = Boolean(options?.archived);
+    const trimmedSearch = options?.search?.trim();
+
+    const where: Prisma.ClientWhereInput = {
+      trainerId,
+      isActive: !isArchived,
+      deletedAt: null,
+    };
+
+    if (trimmedSearch) {
+      where.OR = [
+        { fullName: { contains: trimmedSearch, mode: 'insensitive' } },
+        { phone: { contains: trimmedSearch, mode: 'insensitive' } },
+      ];
+    }
+
     return this.prisma.client.findMany({
-      where: { trainerId, isActive: true },
+      where,
       include: {
         _count: {
           select: { notes: true },
@@ -30,7 +49,7 @@ export class ClientsService {
 
   async findOne(id: number, trainerId: number) {
     const client = await this.prisma.client.findFirst({
-      where: { id, trainerId },
+      where: { id, trainerId, deletedAt: null },
       include: {
         notes: { orderBy: { createdAt: 'desc' } },
         metrics: { orderBy: { createdAt: 'desc' } },
@@ -75,6 +94,25 @@ export class ClientsService {
     return this.prisma.client.update({
       where: { id },
       data: { isActive: false },
+    });
+  }
+
+  async restore(id: number, trainerId: number): Promise<Client> {
+    await this.findOne(id, trainerId);
+    return this.prisma.client.update({
+      where: { id },
+      data: { isActive: true },
+    });
+  }
+
+  async softDelete(id: number, trainerId: number): Promise<Client> {
+    await this.findOne(id, trainerId);
+    return this.prisma.client.update({
+      where: { id },
+      data: {
+        isActive: false,
+        deletedAt: new Date(),
+      },
     });
   }
 

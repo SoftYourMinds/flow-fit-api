@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Put, Delete, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Put, Delete, UseGuards, Req, Query } from '@nestjs/common';
 import { ClientsService } from './clients.service';
 import { AuthGuard } from '@nestjs/passport';
 import type { Prisma, Client, ClientNote, MetricsHistory } from '@prisma/client';
@@ -12,8 +12,15 @@ export class ClientsController {
   // ─── Public Methods ─────────────────────────────────────────────
 
   @Get()
-  findAll(@Req() req: AuthenticatedRequest): Promise<Client[]> {
-    return this.clientsService.findAll(req.user.id);
+  findAll(
+    @Req() req: AuthenticatedRequest,
+    @Query('search') search?: string,
+    @Query('archived') archived?: string,
+  ): Promise<Client[]> {
+    return this.clientsService.findAll(req.user.id, {
+      search,
+      archived: archived === 'true',
+    });
   }
 
   @Get(':id')
@@ -29,6 +36,16 @@ export class ClientsController {
     return this.clientsService.create(req.user.id, body);
   }
 
+  @Put(':id/archive')
+  archive(@Param('id') id: string, @Req() req: AuthenticatedRequest): Promise<Client> {
+    return this.clientsService.archive(+id, req.user.id);
+  }
+
+  @Put(':id/restore')
+  restore(@Param('id') id: string, @Req() req: AuthenticatedRequest): Promise<Client> {
+    return this.clientsService.restore(+id, req.user.id);
+  }
+
   @Put(':id')
   update(
     @Param('id') id: string,
@@ -39,8 +56,8 @@ export class ClientsController {
   }
 
   @Delete(':id')
-  archive(@Param('id') id: string, @Req() req: AuthenticatedRequest): Promise<Client> {
-    return this.clientsService.archive(+id, req.user.id);
+  softDelete(@Param('id') id: string, @Req() req: AuthenticatedRequest): Promise<Client> {
+    return this.clientsService.softDelete(+id, req.user.id);
   }
 
   @Post(':id/notes')

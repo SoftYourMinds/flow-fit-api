@@ -32,10 +32,10 @@ describe('AppUpdatesService', () => {
   });
 
   describe('getLatestUpdate', () => {
-    it('should return the latest version (0.4.5)', () => {
+    it('should return the latest version (0.5.0)', () => {
       const update = service.getLatestUpdate();
       expect(update).toBeDefined();
-      expect(update.version).toBe('0.4.5');
+      expect(update.version).toBe('0.5.0');
     });
   });
 

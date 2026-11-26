@@ -300,6 +300,10 @@ export class SchedulerService {
       where: {
         status: 'ACTIVE',
         reminderSent: false,
+        client: {
+          isActive: true,
+          deletedAt: null,
+        },
         OR: [
           // DATE_RANGE: endDate within 3 days
           {

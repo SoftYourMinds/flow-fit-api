@@ -2,18 +2,26 @@
 
 ## Last Session Summary
 
-**Date:** 2026-11-14
-**Session focus:** Prevent duplicate workout session creation on concurrent requests / double-taps
+**Date:** 2026-11-27
+**Session focus:** v0.5.0 — Client Archive/Soft-Delete, Flexible Subscription Deletion, Recurring Group Sessions, and Location Default Prices
 
 ### ✅ Accomplished
-- **Transactional Session Creation (`SessionsService` & `SubscriptionsService`):**
-  - Wrapped `validateTimeSlot()` and `workoutSession.create()` inside a `Serializable` Prisma transaction in `SessionsService.create()` and converted `P2034` serialization conflicts into `ConflictException('На цей час вже створено інше тренування')`.
-  - Moved `filterNonConflictingSlots()` inside the Prisma `$transaction` in `SessionsService.createRecurringSessions()` and `SubscriptionsService.createWithRecurring()`.
-  - Added a shared `bootstrapPromise` in `api/serverless.ts` so concurrent requests hitting a cold Vercel serverless container await the same Express initialization.
-  - Added unit test in `sessions.service.spec.ts` (30/30 tests in `sessions.service.spec.ts` + `subscriptions.service.spec.ts` passing; `npx nest build` passes with 0 errors).
+- **Database Schema & Migration:**
+  - Added `Client.deletedAt` (`deleted_at`) and `Location.defaultGroupPrice` / `Location.defaultIndividualPrice` (`default_group_price`, `default_individual_price`) in `prisma/schema.prisma`, migration `20261127000000_add_client_soft_delete_and_location_prices`, and `PrismaService.ensureTables()`.
+- **Clients Archive, Soft-Delete & Search (`ClientsController`, `ClientsService`, `PortalService`, `SchedulerService`):**
+  - Added `GET /clients?search=...&archived=true`, `PUT /clients/:id/archive`, `PUT /clients/:id/restore`, and `DELETE /clients/:id` (soft-delete).
+  - Excluded archived/soft-deleted clients from public portal links and Telegram subscription expiration reminders.
+- **Flexible Subscription Deletion (`SubscriptionsController`, `SubscriptionsService`):**
+  - Added `?deleteUpcomingSessions=true` to `DELETE /subscriptions/:id` to atomically delete future `UPCOMING` sessions and return `deletedSessionIds`.
+- **Recurring Group / One-Off Sessions (`SessionsService`, `CreateRecurringSessionsDto`):**
+  - Generalized `POST /sessions/recurring` & `/preview` to support `GROUP` & `INDIVIDUAL` sessions without `clientId` or subscription, preserving `participants`, `anonymousParticipantsCount`, and notification settings, plus returning `dayOfWeek` in preview.
+- **Location Default Prices (`LocationsService`):**
+  - Added validation and persistence for `defaultGroupPrice` and `defaultIndividualPrice`.
+- **Release & Verification:**
+  - Bumped API to `0.5.0`, added release notes in `app-updates.data.ts`, and verified `npx nest build` (0 errors) and 56/56 unit tests across all 6 touched modules.
 
 ### ⚠️ Pending / Known Issues
-- Pre-existing boilerplate controller/service specs (9 unrelated suites) still fail due to missing mocked providers in Nest test modules.
+- Pre-existing boilerplate controller/service specs (7 unrelated scaffolded suites) still fail due to missing mocked providers in Nest test modules.
 
 ### 🚀 Immediate Next Steps
-1. Monitor workout creation in production to confirm zero duplicate sessions.
+1. Deploy API to Vercel so the new Prisma migration and `ensureTables()` columns apply in production.

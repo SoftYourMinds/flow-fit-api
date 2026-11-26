@@ -340,7 +340,9 @@ export class SessionsService {
   async previewRecurringSessions(
     trainerId: number,
     dto: CreateRecurringSessionsDto,
-  ): Promise<{ date: string; startTime: string; endTime: string; hasConflict: boolean }[]> {
+  ): Promise<
+    { date: string; dayOfWeek: number; startTime: string; endTime: string; hasConflict: boolean }[]
+  > {
     const dates = generateRecurringCalendarDates(dto.dateFrom, dto.dateTo, dto.daysOfWeek);
     if (dates.length === 0) {
       return [];
@@ -348,6 +350,7 @@ export class SessionsService {
 
     const candidateSlots = dates.map((dateItem) => ({
       dateStr: dateItem.dateStr,
+      dayOfWeek: new Date(Date.UTC(dateItem.year, dateItem.month - 1, dateItem.day)).getUTCDay(),
       ...buildUtcSessionTimes(dateItem, dto.startTime, dto.endTime, dto.timezoneOffset),
     }));
 
@@ -373,6 +376,7 @@ export class SessionsService {
 
       return {
         date: slot.dateStr,
+        dayOfWeek: slot.dayOfWeek,
         startTime: slot.startTime.toISOString(),
         endTime: slot.endTime.toISOString(),
         hasConflict,
@@ -384,6 +388,16 @@ export class SessionsService {
     trainerId: number,
     dto: CreateRecurringSessionsDto,
   ): Promise<WorkoutSession[]> {
+    const sessionType = dto.type ?? SessionType.INDIVIDUAL;
+    const anonymousCount = dto.anonymousParticipantsCount ?? 0;
+    const participants = dto.participants
+      ? this.normalizeParticipants(dto.participants)
+      : dto.clientId
+        ? [{ clientId: Number(dto.clientId) }]
+        : [];
+
+    this.validateParticipantsConstraint(sessionType, participants.length, anonymousCount);
+
     const dates = generateRecurringCalendarDates(dto.dateFrom, dto.dateTo, dto.daysOfWeek);
     if (dates.length === 0) {
       return [];
@@ -392,6 +406,8 @@ export class SessionsService {
     const candidateSlots = dates.map((dateItem) =>
       buildUtcSessionTimes(dateItem, dto.startTime, dto.endTime, dto.timezoneOffset),
     );
+
+    const normalizedReminderMode = this.normalizeReminderMode(dto.reminderMode) ?? 'auto';
 
     return this.prisma.$transaction(
       async (tx) => {
@@ -403,12 +419,17 @@ export class SessionsService {
         const sessionsData = validSlots.map((slot) => ({
           trainerId,
           locationId: dto.locationId,
-          type: 'INDIVIDUAL' as const,
+          type: sessionType,
           startTime: slot.startTime,
           endTime: slot.endTime,
           price: dto.price ?? 0,
           status: 'UPCOMING' as const,
+          isPaid: Boolean(dto.subscriptionId),
           workoutTypes: dto.workoutTypes || [],
+          anonymousParticipantsCount: anonymousCount,
+          enableNotification: dto.enableNotification ?? false,
+          reminderMode: normalizedReminderMode,
+          isCritical: dto.isCritical ?? false,
           subscriptionId: dto.subscriptionId,
         }));
 
@@ -417,14 +438,19 @@ export class SessionsService {
           select: { id: true },
         });
 
-        const participantsData = createdSessions.map((session) => ({
-          sessionId: session.id,
-          clientId: dto.clientId,
-        }));
+        if (participants.length > 0) {
+          const participantsData = createdSessions.flatMap((session) =>
+            participants.map((p) => ({
+              sessionId: session.id,
+              clientId: p.clientId,
+              customName: p.customName,
+            })),
+          );
 
-        await tx.sessionParticipant.createMany({
-          data: participantsData,
-        });
+          await tx.sessionParticipant.createMany({
+            data: participantsData,
+          });
+        }
 
         if (dto.subscriptionId) {
           await this.subscriptionsService.recalculateSubscriptionUsage(

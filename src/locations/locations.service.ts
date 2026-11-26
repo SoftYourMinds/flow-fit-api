@@ -32,11 +32,15 @@ export class LocationsService {
     data: Omit<Prisma.LocationCreateInput, 'trainer'>,
   ): Promise<Location> {
     const maxParticipants = this.normalizeMaxParticipants(data.maxParticipants, 8);
+    const defaultGroupPrice = this.normalizeOptionalPrice(data.defaultGroupPrice);
+    const defaultIndividualPrice = this.normalizeOptionalPrice(data.defaultIndividualPrice);
 
     return this.prisma.location.create({
       data: {
         ...data,
         maxParticipants,
+        defaultGroupPrice,
+        defaultIndividualPrice,
         trainer: { connect: { id: trainerId } },
       },
     });
@@ -48,6 +52,14 @@ export class LocationsService {
     const normalizedData: Prisma.LocationUpdateInput = { ...data };
     if (typeof data.maxParticipants === 'number' || typeof data.maxParticipants === 'string') {
       normalizedData.maxParticipants = this.normalizeMaxParticipants(data.maxParticipants);
+    }
+    if ('defaultGroupPrice' in data) {
+      normalizedData.defaultGroupPrice = this.normalizeOptionalPrice(data.defaultGroupPrice);
+    }
+    if ('defaultIndividualPrice' in data) {
+      normalizedData.defaultIndividualPrice = this.normalizeOptionalPrice(
+        data.defaultIndividualPrice,
+      );
     }
 
     return this.prisma.location.update({
@@ -74,6 +86,20 @@ export class LocationsService {
     const isValidCapacity = Number.isInteger(parsed) && parsed >= 1;
     if (!isValidCapacity) {
       throw new BadRequestException('Максимальна кількість учасників локації має бути не менше 1');
+    }
+
+    return parsed;
+  }
+
+  private normalizeOptionalPrice(value: unknown): number | null {
+    if (value === undefined || value === null || value === '') {
+      return null;
+    }
+
+    const parsed = Number(value);
+    const isValidPrice = Number.isFinite(parsed) && parsed >= 0;
+    if (!isValidPrice) {
+      throw new BadRequestException('Базова ціна локації не може бути відʼємною');
     }
 
     return parsed;

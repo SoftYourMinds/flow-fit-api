@@ -42,7 +42,7 @@ export class PortalService {
       },
     });
 
-    if (!client || !client.isActive) {
+    if (!client || !client.isActive || client.deletedAt) {
       throw new NotFoundException('Client profile not found or is inactive.');
     }
 

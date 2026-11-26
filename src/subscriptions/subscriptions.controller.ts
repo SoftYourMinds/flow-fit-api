@@ -81,8 +81,16 @@ export class SubscriptionsController {
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a subscription' })
-  remove(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
-    return this.subscriptionsService.remove(req.user.id, +id);
+  remove(
+    @Param('id') id: string,
+    @Query('deleteUpcomingSessions') deleteUpcomingSessions: string | undefined,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.subscriptionsService.remove(
+      req.user.id,
+      +id,
+      deleteUpcomingSessions === 'true',
+    );
   }
 
   @Post(':id/deduct/:sessionId')

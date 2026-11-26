@@ -356,5 +356,39 @@ describe('SessionsService', () => {
       expect(prisma.sessionParticipant.createMany).toHaveBeenCalled();
       expect(result).toEqual([mockSessionWithoutSub]);
     });
+
+    it('should create recurring GROUP sessions with anonymousParticipantsCount and without clientId', async () => {
+      prisma.workoutSession.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ ...mockSessionWithoutSub, type: 'GROUP', anonymousParticipantsCount: 3 }]);
+      prisma.workoutSession.createManyAndReturn.mockResolvedValue([{ id: 201 }, { id: 202 }]);
+
+      const result = await service.createRecurringSessions(mockTrainerId, {
+        type: 'GROUP',
+        locationId: 1,
+        daysOfWeek: [1, 5],
+        startTime: '18:00',
+        endTime: '19:00',
+        dateFrom: '2026-10-01',
+        dateTo: '2026-10-07',
+        price: 300,
+        anonymousParticipantsCount: 3,
+        timezoneOffset: -180,
+      });
+
+      expect(prisma.workoutSession.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.arrayContaining([
+            expect.objectContaining({
+              type: 'GROUP',
+              price: 300,
+              anonymousParticipantsCount: 3,
+            }),
+          ]),
+        }),
+      );
+      expect(prisma.sessionParticipant.createMany).not.toHaveBeenCalled();
+      expect(result).toHaveLength(1);
+    });
   });
 });

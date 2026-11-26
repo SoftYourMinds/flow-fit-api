@@ -81,8 +81,9 @@ model Client {
   currentWeight   Float?  @map("current_weight")
   comments        String?
   gDriveFolderUrl String? @map("g_drive_folder_url")
-  isActive        Boolean @default(true) @map("is_active")
-  shareToken      String? @unique @default(uuid()) @map("share_token")
+  isActive        Boolean   @default(true) @map("is_active")
+  deletedAt       DateTime? @map("deleted_at")
+  shareToken      String?   @unique @default(uuid()) @map("share_token")
 
   notes          ClientNote[]
   metrics        MetricsHistory[]
@@ -148,7 +149,9 @@ model Location {
   name            String
   type            LocationType @default(STUDIO)
   address         String?
-  maxParticipants Int          @default(8) @map("max_participants")
+  maxParticipants        Int          @default(8) @map("max_participants")
+  defaultGroupPrice      Float?       @map("default_group_price")
+  defaultIndividualPrice Float?       @map("default_individual_price")
 
   sessions WorkoutSession[]
 

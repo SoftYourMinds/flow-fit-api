@@ -24,6 +24,15 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
       await this.$executeRawUnsafe(
         `ALTER TABLE "workout_sessions" ADD COLUMN IF NOT EXISTS "reminder_sent_at" TIMESTAMP(3);`,
       );
+      await this.$executeRawUnsafe(
+        `ALTER TABLE "clients" ADD COLUMN IF NOT EXISTS "deleted_at" TIMESTAMP(3);`,
+      );
+      await this.$executeRawUnsafe(
+        `ALTER TABLE "locations" ADD COLUMN IF NOT EXISTS "default_group_price" DOUBLE PRECISION;`,
+      );
+      await this.$executeRawUnsafe(
+        `ALTER TABLE "locations" ADD COLUMN IF NOT EXISTS "default_individual_price" DOUBLE PRECISION;`,
+      );
       await this.$executeRawUnsafe(`
         CREATE TABLE IF NOT EXISTS "push_subscriptions" (
             "id" SERIAL NOT NULL,

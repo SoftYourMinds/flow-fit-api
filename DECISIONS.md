@@ -2,6 +2,19 @@
 
 This document tracks important architectural, design, and business logic decisions made during the development of the FlowFit backend API.
 
+## 2026-11-27: Two-Tier Client Archiving & Soft-Delete (`isActive` + `deletedAt`)
+- **Decision:** Replaced hard-deletion of `Client` records with a two-tier lifecycle: **Archive** (`isActive: false, deletedAt: null`, visible and restorable in the Archive folder) and **Soft-Delete** (`isActive: false, deletedAt: Date`, completely hidden from UI and public portal).
+- **Rationale:** `ReportsService` computes unique `totalClients` from `SessionParticipant.clientId`. Physically deleting a `Client` triggers `onDelete: SetNull` on `SessionParticipant` and `onDelete: Cascade` on `ClientSubscription`, which corrupts historical client counts and wipes subscription history. Soft-deletion preserves 100% reporting integrity while cleanly hiding deleted profiles from all trainer views, public portals, and `SchedulerService` expiration reminders.
+- **Implementation:**
+  - `prisma/schema.prisma`, migration `20261127000000_add_client_soft_delete_and_location_prices`, `PrismaService.ensureTables()`: added `deleted_at`.
+  - `ClientsController` / `ClientsService`: added `PUT /clients/:id/archive`, `PUT /clients/:id/restore`, soft-delete on `DELETE /clients/:id`, and `search`/`archived` filtering on `GET /clients`.
+  - `PortalService` & `SchedulerService`: guarded queries with `isActive: true` and `deletedAt: null`.
+
+## 2026-11-27: Location Default Prices (`defaultGroupPrice` / `defaultIndividualPrice`)
+- **Decision:** Added optional `defaultGroupPrice` and `defaultIndividualPrice` columns to `Location` instead of introducing a separate pricing rules table.
+- **Rationale:** Trainers typically have one standard rate per studio for group workouts and one for individual sessions. Keeping two nullable floats directly on `Location` keeps schema, API, and client auto-fill simple while still allowing manual per-session overrides.
+- **Implementation:** `prisma/schema.prisma`, `LocationsService.normalizeOptionalPrice()`, and `LocationsService` client helper `resolveDefaultPrice()`.
+
 ## 2026-11-14: Transactional Time-Slot Validation to Prevent Duplicate Sessions
 - **Decision:** Wrapped `validateTimeSlot` and `workoutSession.create` inside a `Prisma.TransactionIsolationLevel.Serializable` transaction in `SessionsService.create()`, moved `filterNonConflictingSlots` inside `$transaction` for recurring creation, and deduplicated cold-start bootstrap in `api/serverless.ts` via a shared `bootstrapPromise`.
 - **Rationale:** Without a transaction, two concurrent `POST /sessions` requests (e.g., triggered by a mobile double-tap or network retry) could both execute `validateTimeSlot` (`findFirst`) before either `INSERT` committed, resulting in two duplicate `WorkoutSession` records for the same trainer and time slot.

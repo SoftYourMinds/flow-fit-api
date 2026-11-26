@@ -135,11 +135,44 @@ export class SubscriptionsService implements OnApplicationBootstrap {
     });
   }
 
-  async remove(trainerId: number, id: number): Promise<ClientSubscription> {
+  async remove(
+    trainerId: number,
+    id: number,
+    deleteUpcomingSessions = false,
+  ): Promise<ClientSubscription & { deletedSessionIds: number[] }> {
     await this.findOne(trainerId, id);
 
-    return this.prisma.clientSubscription.delete({
-      where: { id },
+    if (!deleteUpcomingSessions) {
+      const deleted = await this.prisma.clientSubscription.delete({
+        where: { id },
+      });
+      return { ...deleted, deletedSessionIds: [] };
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const upcomingSessions = await tx.workoutSession.findMany({
+        where: {
+          trainerId,
+          subscriptionId: id,
+          status: 'UPCOMING',
+          startTime: { gte: now },
+        },
+        select: { id: true },
+      });
+
+      const deletedSessionIds = upcomingSessions.map((s) => s.id);
+      if (deletedSessionIds.length > 0) {
+        await tx.workoutSession.deleteMany({
+          where: { id: { in: deletedSessionIds } },
+        });
+      }
+
+      const deleted = await tx.clientSubscription.delete({
+        where: { id },
+      });
+
+      return { ...deleted, deletedSessionIds };
     });
   }
 

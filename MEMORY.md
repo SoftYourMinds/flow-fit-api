@@ -1,8 +1,10 @@
 # FlowFit Memory
 
 ## Current State
-- API version is `v0.4.4`.
-- Release notes endpoint (`/app-updates` and `/app-updates/latest`) serves changelog including `v0.4.4` (rotated VAPID keys moved to environment variables), `v0.4.3` (duplicate workout session prevention), `v0.4.2` (Web Push iOS PWA & timezone fixes), `v0.4.1` (reminderMode string normalization fix), and `v0.4.0` (PWA Web Push, Critical dual-channel notifications).
+- API version is `v0.5.0`.
+- Release notes endpoint (`/app-updates` and `/app-updates/latest`) serves changelog including `v0.5.0` (client archive/soft-delete, flexible subscription deletion, recurring group/single sessions without subscription, location default prices), `v0.4.5`, `v0.4.4`, `v0.4.3`, `v0.4.2`, `v0.4.1`, and `v0.4.0`.
+- `Client` supports two-tier lifecycle: Archive (`isActive: false, deletedAt: null`) and Soft-Delete (`isActive: false, deletedAt: Date`) preserving financial reports and workout history.
+- `Location` supports optional `defaultGroupPrice` and `defaultIndividualPrice` for automatic session price pre-fill.
 - Web Push & Dual-Channel Notifications (PWA Web Push + Telegram for critical workouts) fully implemented.
 - Database contains `push_subscriptions` table and `WorkoutSession` notification columns (`enable_notification`, `reminder_mode`, `is_critical`, `reminder_sent_at`).
 - Release notes endpoint (`/app-updates` and `/app-updates/latest`) serves changelog including `v0.3.0`.
@@ -14,6 +16,14 @@
 - API is configured for serverless deployment on Vercel (`api/serverless.ts`), with file logging disabled in production environments.
 
 ## Recent Changes
+- Released `v0.5.0` — Client Archive & Soft-Delete, Flexible Subscription Deletion, Recurring Group/Single Sessions, and Location Default Prices:
+  - Added `deletedAt` to `Client` and `defaultGroupPrice`/`defaultIndividualPrice` to `Location` in `prisma/schema.prisma`, Prisma migration `20261127000000_add_client_soft_delete_and_location_prices`, and `PrismaService.ensureTables()`.
+  - Updated `ClientsController` & `ClientsService`: added `?search` & `?archived=true` filtering on `GET /clients`, `PUT /clients/:id/archive`, `PUT /clients/:id/restore`, and soft-delete on `DELETE /clients/:id` (`isActive: false, deletedAt: new Date()`).
+  - Updated `PortalService` and `SchedulerService.checkSubscriptionExpirations()` to exclude archived/soft-deleted clients (`isActive: true, deletedAt: null`).
+  - Updated `SubscriptionsController` & `SubscriptionsService.remove()` to support `?deleteUpcomingSessions=true`, deleting only future `UPCOMING` sessions inside a transaction and returning `deletedSessionIds`.
+  - Updated `LocationsService` to validate and persist `defaultGroupPrice` and `defaultIndividualPrice`.
+  - Extended `CreateRecurringSessionsDto` & `SessionsService.createRecurringSessions()` to support `GROUP` and `INDIVIDUAL` sessions without subscription or `clientId` (including `participants`, `anonymousParticipantsCount`, and notification settings) and added `dayOfWeek` to `previewRecurringSessions()`.
+  - Added unit tests across `clients.service.spec.ts`, `locations.service.spec.ts`, `sessions.service.spec.ts`, `subscriptions.service.spec.ts`, and updated `app-updates.service.spec.ts` to `0.5.0`.
 - Prevented duplicate workout session creation under concurrent requests or mobile double-taps:
   - Wrapped `validateTimeSlot` and `workoutSession.create` inside a `Serializable` Prisma transaction (`SessionsService.create()`) and mapped `P2034` serialization conflicts to `ConflictException`.
   - Moved `filterNonConflictingSlots` inside the Prisma transaction in `SessionsService.createRecurringSessions()` and `SubscriptionsService.createWithRecurring()`.
