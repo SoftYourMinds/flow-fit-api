@@ -1,7 +1,8 @@
 # FlowFit Memory
 
 ## Current State
-- API version is `v0.5.0`.
+- API version is `v0.5.1`.
+- `ReportsService.getSummary` counts subscription income as a per-session share: `subscription.price / totalSessions` (DATE_RANGE: divided by the number of linked sessions); falls back to `session.price` when the subscription has no price. `ClientSubscription.price` is the whole-package price.
 - Release notes endpoint (`/app-updates` and `/app-updates/latest`) serves changelog including `v0.5.0` (client archive/soft-delete, flexible subscription deletion, recurring group/single sessions without subscription, location default prices), `v0.4.5`, `v0.4.4`, `v0.4.3`, `v0.4.2`, `v0.4.1`, and `v0.4.0`.
 - `Client` supports two-tier lifecycle: Archive (`isActive: false, deletedAt: null`) and Soft-Delete (`isActive: false, deletedAt: Date`) preserving financial reports and workout history.
 - `Location` supports optional `defaultGroupPrice` and `defaultIndividualPrice` for automatic session price pre-fill.
@@ -16,6 +17,9 @@
 - API is configured for serverless deployment on Vercel (`api/serverless.ts`), with file logging disabled in production environments.
 
 ## Recent Changes
+- Released `v0.5.1` — Reports include subscription income (owner report from the Telegram dev channel, 2026-11-30: report showed no subscription money):
+  - `ReportsService.getSummary()` now loads `subscription { id, price, totalSessions }` per session and adds `getSessionIncome()`; open-ended subscriptions are split by a `workoutSession.groupBy` count of linked sessions. Totals are rounded to whole hryvnias.
+  - Rewrote `reports.service.spec.ts` (6 cases) and fixed `reports.controller.spec.ts` with a mocked `ReportsService` provider.
 - Released `v0.5.0` — Client Archive & Soft-Delete, Flexible Subscription Deletion, Recurring Group/Single Sessions, and Location Default Prices:
   - Added `deletedAt` to `Client` and `defaultGroupPrice`/`defaultIndividualPrice` to `Location` in `prisma/schema.prisma`, Prisma migration `20261127000000_add_client_soft_delete_and_location_prices`, and `PrismaService.ensureTables()`.
   - Updated `ClientsController` & `ClientsService`: added `?search` & `?archived=true` filtering on `GET /clients`, `PUT /clients/:id/archive`, `PUT /clients/:id/restore`, and soft-delete on `DELETE /clients/:id` (`isActive: false, deletedAt: new Date()`).

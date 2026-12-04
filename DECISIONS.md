@@ -2,6 +2,11 @@
 
 This document tracks important architectural, design, and business logic decisions made during the development of the FlowFit backend API.
 
+## 2026-12-04: Subscription Income in Reports as a Per-Session Share
+- **Decision:** In `ReportsService`, a session linked to a priced subscription contributes `subscription.price / totalSessions`; for subscriptions without a session limit (DATE_RANGE), the price is divided by the number of sessions linked to it. Otherwise the session's own `price` is used.
+- **Rationale:** Subscription sessions are created with `price: 0` (money lives on `ClientSubscription.price`, the whole-package price), so reports summed 0 for them and income was understated. Spreading the package over its sessions keeps period reports correct (only sessions inside the period count) and avoids double counting.
+- **Implementation:** `reports.service.ts` (`getSessionIncome`, `countSessionsOfOpenEndedSubscriptions`), tests in `reports.service.spec.ts`.
+
 ## 2026-11-27: Two-Tier Client Archiving & Soft-Delete (`isActive` + `deletedAt`)
 - **Decision:** Replaced hard-deletion of `Client` records with a two-tier lifecycle: **Archive** (`isActive: false, deletedAt: null`, visible and restorable in the Archive folder) and **Soft-Delete** (`isActive: false, deletedAt: Date`, completely hidden from UI and public portal).
 - **Rationale:** `ReportsService` computes unique `totalClients` from `SessionParticipant.clientId`. Physically deleting a `Client` triggers `onDelete: SetNull` on `SessionParticipant` and `onDelete: Cascade` on `ClientSubscription`, which corrupts historical client counts and wipes subscription history. Soft-deletion preserves 100% reporting integrity while cleanly hiding deleted profiles from all trainer views, public portals, and `SchedulerService` expiration reminders.

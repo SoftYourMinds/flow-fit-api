@@ -8,6 +8,18 @@ export interface GroupStatistics {
   missedRate: number;
 }
 
+type SubscriptionPricing = { id: number; price: number; totalSessions: number | null };
+
+type ReportSession = {
+  type: string;
+  status: SessionStatus;
+  isPaid: boolean;
+  price: number | null;
+  subscriptionId: number | null;
+  subscription: SubscriptionPricing | null;
+  participants: Array<{ clientId: number | null }>;
+};
+
 export interface ReportSummaryResponse {
   totalIncome: number;
   incomeBreakdown: {
@@ -46,10 +58,13 @@ export class ReportsService {
       where: whereClause,
       include: {
         participants: true,
+        subscription: { select: { id: true, price: true, totalSessions: true } },
       },
     });
 
-    return this.calculateSummaryMetrics(sessions);
+    const linkedSessionsCount = await this.countSessionsOfOpenEndedSubscriptions(sessions);
+
+    return this.calculateSummaryMetrics(sessions, linkedSessionsCount);
   }
 
   // ─── Private Helpers ────────────────────────────────────────────
@@ -86,14 +101,63 @@ export class ReportsService {
     return whereClause;
   }
 
+  /**
+   * Subscriptions without a session limit are split by how many sessions are linked to them,
+   * across all time (not only the report period). Returns subscriptionId -> linked sessions.
+   */
+  private async countSessionsOfOpenEndedSubscriptions(
+    sessions: ReportSession[],
+  ): Promise<Map<number, number>> {
+    const openEndedIds = [
+      ...new Set(
+        sessions
+          .filter(
+            (s) => s.subscription && s.subscription.price > 0 && !s.subscription.totalSessions,
+          )
+          .map((s) => s.subscription!.id),
+      ),
+    ];
+
+    if (openEndedIds.length === 0) {
+      return new Map();
+    }
+
+    const groups = await this.prisma.workoutSession.groupBy({
+      by: ['subscriptionId'],
+      where: { subscriptionId: { in: openEndedIds } },
+      _count: { _all: true },
+    });
+
+    return new Map(
+      groups
+        .filter((g) => g.subscriptionId !== null)
+        .map((g) => [g.subscriptionId as number, g._count._all]),
+    );
+  }
+
+  /**
+   * Income of one session. A session paid by a subscription brings its share of the
+   * subscription price (subscription sessions are created with price 0, the money sits on
+   * the subscription). Without a subscription price, the session's own price is used.
+   */
+  private getSessionIncome(
+    session: ReportSession,
+    linkedSessionsCount: Map<number, number>,
+  ): number {
+    const sub = session.subscription;
+    if (sub && sub.price > 0) {
+      const sessionsInSubscription =
+        sub.totalSessions && sub.totalSessions > 0
+          ? sub.totalSessions
+          : (linkedSessionsCount.get(sub.id) ?? 1);
+      return sub.price / sessionsInSubscription;
+    }
+    return session.price || 0;
+  }
+
   private calculateSummaryMetrics(
-    sessions: Array<{
-      type: string;
-      status: SessionStatus;
-      isPaid: boolean;
-      price: number | null;
-      participants: Array<{ clientId: number | null }>;
-    }>,
+    sessions: ReportSession[],
+    linkedSessionsCount: Map<number, number> = new Map(),
   ): ReportSummaryResponse {
     let totalIncome = 0;
     let individualIncome = 0;
@@ -134,7 +198,7 @@ export class ReportsService {
 
       const isCountedIncome = session.status === SessionStatus.COMPLETED || session.isPaid;
       if (isCountedIncome) {
-        const sessionIncome = session.price || 0;
+        const sessionIncome = this.getSessionIncome(session, linkedSessionsCount);
         totalIncome += sessionIncome;
 
         if (isIndividual) {
@@ -145,11 +209,12 @@ export class ReportsService {
       }
     }
 
+    // Subscription shares can be fractional (1000 / 3): round only the totals.
     return {
-      totalIncome,
+      totalIncome: Math.round(totalIncome),
       incomeBreakdown: {
-        individual: individualIncome,
-        group: groupIncome,
+        individual: Math.round(individualIncome),
+        group: Math.round(groupIncome),
       },
       statistics: {
         all: {
